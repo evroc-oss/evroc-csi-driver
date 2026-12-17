@@ -311,8 +311,13 @@ func (s *SDKStorageBackend) EnsureAttachmentCreated(ctx context.Context, diskNam
 	// Kubernetes is authoritative for the requested node. Heal the rare case
 	// where a single stale attachment remains on the previous node by deleting
 	// it before creating the normally named attachment below.
-	if err := s.ensureNoOtherAttachmentsUseThisDisk(ctx, diskName, vmName, startTime); err != nil {
+	attached, err := s.ensureNoOtherAttachmentsUseThisDisk(ctx, diskName, vmName, startTime)
+	if err != nil {
 		return err
+	}
+	if attached {
+		s.recordAPISuccess("CreateAttachment", startTime)
+		return nil
 	}
 
 	diskRef := s.client.Compute().DiskRef(diskName)
@@ -322,12 +327,13 @@ func (s *SDKStorageBackend) EnsureAttachmentCreated(ctx context.Context, diskNam
 		WithLabels(s.managedByLabels()).
 		Build()
 
-	_, err := s.client.Compute().HotswapDiskAttachments().Create(ctx, attReq)
+	_, err = s.client.Compute().HotswapDiskAttachments().Create(ctx, attReq)
 	if err != nil {
 		if errors.Is(err, evroc.ErrConflict) {
 			existing, getErr := s.client.Compute().HotswapDiskAttachments().Get(ctx, attName)
 			if getErr != nil {
-				return status.Errorf(codes.Aborted, "attachment %s conflicted but could not be verified: %v", attName, getErr)
+				s.recordAPIError("CreateAttachment", startTime, err)
+				return status.Errorf(codes.Aborted, "attachment %s conflicted (%v) and could not be verified: %v", attName, err, getErr)
 			}
 			if err := s.validateOwnership(sdkUserLabels(existing.Metadata.UserLabels), "attachment", attName, "get", "CreateAttachment", startTime); err != nil {
 				return err
@@ -547,11 +553,12 @@ func diskSizeToMB(amount int32, unit computetypes.DiskStatusDiskSizeUnit) int32 
 
 // ensureNoOtherAttachmentsUseThisDisk removes a single stale attachment from
 // another VM. Multiple attachments are ambiguous and are left untouched.
-func (s *SDKStorageBackend) ensureNoOtherAttachmentsUseThisDisk(ctx context.Context, diskName, vmName string, startTime time.Time) error {
+// It returns true when the requested attachment already exists.
+func (s *SDKStorageBackend) ensureNoOtherAttachmentsUseThisDisk(ctx context.Context, diskName, vmName string, startTime time.Time) (bool, error) {
 	attachmentList, err := s.client.Compute().HotswapDiskAttachments().List(ctx, s.diskAttachmentsFilter(diskName))
 	if err != nil {
 		s.recordAPIError("ListAttachments", startTime, err)
-		return sdkErrorToGRPC(err)
+		return false, sdkErrorToGRPC(err)
 	}
 
 	var found []computetypes.HotswapDiskAttachment
@@ -567,19 +574,23 @@ func (s *SDKStorageBackend) ensureNoOtherAttachmentsUseThisDisk(ctx context.Cont
 			holders = append(holders, evrocpkg.ExtractResourceName(attachment.Spec.VirtualMachineRef))
 		}
 		s.recordAPIErrorWithType("CreateAttachment", startTime, "failed_precondition")
-		return status.Errorf(codes.FailedPrecondition,
+		return false, status.Errorf(codes.FailedPrecondition,
 			"disk %s has %d attachments (VMs %v); it must hold at most one before it can be attached to VM %s",
 			diskName, len(found), holders, vmName)
 	}
 
 	if len(found) == 0 {
-		return nil
+		return false, nil
 	}
 
 	attachment := found[0]
 	attachedVM := evrocpkg.ExtractResourceName(attachment.Spec.VirtualMachineRef)
 	if attachedVM == vmName {
-		return nil
+		// The serial lookup uses the generated name, so only that attachment can be reused.
+		if attachment.Metadata.Id != attachmentName(diskName, vmName) {
+			return false, nil
+		}
+		return true, s.validateOwnership(sdkUserLabels(attachment.Metadata.UserLabels), "attachment", attachment.Metadata.Id, "get", "CreateAttachment", startTime)
 	}
 
 	name := attachment.Metadata.Id
@@ -587,14 +598,14 @@ func (s *SDKStorageBackend) ensureNoOtherAttachmentsUseThisDisk(ctx context.Cont
 		"diskName", diskName, "fromVM", attachedVM, "toVM", vmName, "attachmentName", name)
 	if err := s.client.Compute().HotswapDiskAttachments().Delete(ctx, name); err != nil && !errors.Is(err, evroc.ErrNotFound) {
 		s.recordAPIError("DeleteAttachment", startTime, err)
-		return sdkErrorToGRPC(err)
+		return false, sdkErrorToGRPC(err)
 	}
 	if err := s.client.Compute().HotswapDiskAttachments().WaitForDeleted(ctx, name, s.attachmentPollTimeout); err != nil {
 		s.recordAPIError("DeleteAttachment", startTime, err)
-		return status.Errorf(codes.Unavailable, "stale attachment %s was not deleted: %v", name, err)
+		return false, status.Errorf(codes.Unavailable, "stale attachment %s was not deleted: %v", name, err)
 	}
 
-	return nil
+	return false, nil
 }
 
 func attachmentName(diskName, vmName string) string {

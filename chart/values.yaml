@@ -27,7 +27,7 @@ controller:
 
   image:
     repository: ghcr.io/evroc-oss/evroc-csi-driver
-    tag: v0.5.1
+    tag: v0.6.0
     pullPolicy: IfNotPresent
 
   # Resource limits and requests
@@ -68,7 +68,7 @@ controller:
 node:
   image:
     repository: ghcr.io/evroc-oss/evroc-csi-driver
-    tag: v0.5.1
+    tag: v0.6.0
     pullPolicy: IfNotPresent
 
   # Resource limits and requests for node daemonset
@@ -204,6 +204,8 @@ sidecars:
         memory: 32Mi
     extraArgs:
       - --timeout=60s
+      # Let the attacher back off per VolumeAttachment during API outages.
+      - --retry-interval-start=5s
 
   # Node driver registrar sidecar
   registrar:

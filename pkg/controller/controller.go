@@ -418,9 +418,9 @@ func (s *Service) ControllerPublishVolume(ctx context.Context, req *csi.Controll
 		"volumeID", req.GetVolumeId(),
 		"vmName", req.GetNodeId())
 
-	err = s.retryOnTransient(ctx, "create attachment", func() error {
-		return s.storage.EnsureAttachmentCreated(ctx, req.GetVolumeId(), req.GetNodeId())
-	})
+	// The SDK backs off on transient HTTP failures. Let the external attacher
+	// requeue a failed publish instead of replaying the POST on an unverified 409.
+	err = s.storage.EnsureAttachmentCreated(ctx, req.GetVolumeId(), req.GetNodeId())
 	if err != nil {
 		s.logger.Error("Failed to create disk attachment", "error", err)
 		s.metrics.RecordVolumeOperationError("attach", time.Since(startTime).Seconds(), "internal")

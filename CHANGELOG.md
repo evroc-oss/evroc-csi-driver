@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-17
+
+### Fixed
+
+- Reuse an existing hotswap disk attachment when the disk, VM, attachment name and owner match. This avoids duplicate create requests on repeated volume publishes.
+- Let the external attacher requeue failed publishes with an initial retry delay of five seconds. Unverified conflicts now include the original API error.
+
+### Changed
+
+- Upgrade the evroc Go SDK to v0.14.1 and raise the minimum Go version to 1.26.
+
 ## [0.5.1] - 2026-11-09
 
 ### Added
@@ -218,7 +229,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [0.1.0]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.0
 
-[Unreleased]: https://github.com/evroc-oss/evroc-csi-driver/compare/v0.5.1...HEAD
+[Unreleased]: https://github.com/evroc-oss/evroc-csi-driver/compare/v0.6.0...HEAD
 [0.1.4]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.4
 [0.1.5]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.5
 [0.1.6]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.6
@@ -231,3 +242,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.4.0]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.4.0
 [0.5.0]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.5.0
 [0.5.1]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.5.1
+[0.6.0]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.6.0

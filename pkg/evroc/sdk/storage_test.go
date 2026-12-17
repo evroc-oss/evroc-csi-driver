@@ -15,7 +15,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/container-storage-interface/spec/lib/go/csi"
 	"github.com/evroc-oss/evroc-csi-driver/pkg/config"
+	"github.com/evroc-oss/evroc-csi-driver/pkg/controller"
 	"github.com/evroc-oss/evroc-csi-driver/pkg/metrics"
 	evroc "github.com/evroc-oss/evroc-go-sdk"
 	"github.com/stretchr/testify/require"
@@ -43,6 +45,7 @@ type fakeAPI struct {
 	getStatus    int
 	deleteStatus int
 	createStatus int
+	createReason string
 	createCalls  int
 	listCalls    int
 	getCalls     int
@@ -88,7 +91,7 @@ func attachmentJSON(diskName, vmName string) map[string]any {
 			"diskRef":           fmt.Sprintf("/compute/projects/%s/regions/%s/disks/%s", testProject, testRegion, diskName),
 			"virtualMachineRef": fmt.Sprintf("/compute/projects/%s/regions/%s/virtualMachines/%s", testProject, testRegion, vmName),
 		},
-		"status": map[string]any{"serial": "test-disk-serial"},
+		"status": map[string]any{"serial": "test-disk-serial", "conditions": []map[string]string{{"type": "Ready", "status": "True"}}},
 	}
 }
 
@@ -155,7 +158,7 @@ func (f *fakeAPI) handleAttachment(w http.ResponseWriter, r *http.Request) {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.WriteHeader(status)
-		_ = json.NewEncoder(w).Encode(map[string]any{"message": "conflict"})
+		_ = json.NewEncoder(w).Encode(map[string]any{"reason": f.createReason})
 
 	case http.MethodGet:
 		isResourceGet := !strings.HasSuffix(r.URL.Path, "hotswapDiskAttachments")
@@ -337,14 +340,71 @@ func TestEnsureAttachmentCreated_RefusesWhenDiskHasSeveralAttachments(t *testing
 // The requested VM already holds the disk: publication is idempotent.
 func TestEnsureAttachmentCreated_SameVMIsIdempotent(t *testing.T) {
 	api := &fakeAPI{
-		disk:         &fakeDisk{managedBy: testProject},
-		listItems:    []map[string]any{attachmentJSON(testDisk, testWorker)},
-		createStatus: http.StatusConflict,
+		disk:      &fakeDisk{managedBy: testProject},
+		listItems: []map[string]any{attachmentJSON(testDisk, testWorker)},
 	}
 	backend := newTestBackend(t, api)
 
 	require.NoError(t, backend.EnsureAttachmentCreated(context.Background(), testDisk, testWorker))
+	require.Zero(t, api.createCalls)
+	require.Zero(t, api.getCalls)
+}
+
+func TestEnsureAttachmentCreated_SameVMWithDifferentName(t *testing.T) {
+	item := attachmentJSON(testDisk, testWorker)
+	item["metadata"].(map[string]any)["id"] = "other-attachment"
+	api := &fakeAPI{disk: &fakeDisk{managedBy: testProject}, listItems: []map[string]any{item}}
+	require.NoError(t, newTestBackend(t, api).EnsureAttachmentCreated(t.Context(), testDisk, testWorker))
 	require.Equal(t, 1, api.createCalls)
+	require.Zero(t, api.deleteCalls)
+}
+
+func TestEnsureAttachmentCreated_RejectsForeignAttachment(t *testing.T) {
+	item := attachmentJSON(testDisk, testWorker)
+	item["metadata"].(map[string]any)["userLabels"] = map[string]string{managedByLabel: "another-cluster"}
+	api := &fakeAPI{disk: &fakeDisk{managedBy: testProject}, listItems: []map[string]any{item}}
+	err := newTestBackend(t, api).EnsureAttachmentCreated(t.Context(), testDisk, testWorker)
+	require.Equal(t, codes.NotFound, status.Code(err))
+	require.Zero(t, api.createCalls)
+}
+
+func TestPublishAttachmentRequeue(t *testing.T) {
+	for _, tc := range []struct {
+		reason                            string
+		createStatus, getStatus, wantGets int
+		wantCode                          codes.Code
+	}{
+		{"Forbidden", http.StatusForbidden, 0, 0, codes.PermissionDenied},
+		{"UnknownConflict", http.StatusConflict, http.StatusNotFound, 1, codes.Aborted},
+		{"AlreadyExists", http.StatusConflict, 0, 2, codes.OK},
+	} {
+		t.Run(tc.reason, func(t *testing.T) {
+			api := &fakeAPI{disk: &fakeDisk{managedBy: testProject}, createStatus: tc.createStatus, createReason: tc.reason, getStatus: tc.getStatus}
+			backend := newTestBackend(t, api)
+			service := controller.NewControllerService(backend.logger, backend, 1000, 0, 0, 3, time.Millisecond, time.Millisecond, backend.metrics)
+			req := &csi.ControllerPublishVolumeRequest{
+				VolumeId: testDisk, NodeId: testWorker, VolumeCapability: &csi.VolumeCapability{},
+			}
+			_, err := service.ControllerPublishVolume(t.Context(), req)
+			require.Equal(t, tc.wantCode, status.Code(err), "%v", err)
+			if err != nil {
+				require.ErrorContains(t, err, tc.reason)
+			}
+			require.Equal(t, 1, api.createCalls)
+			require.Equal(t, tc.wantGets, api.getCalls)
+
+			// On the next sidecar attempt the attachment is visible. Repeated
+			// publishes must return the serial without another POST.
+			api.listItems = []map[string]any{attachmentJSON(testDisk, testWorker)}
+			api.getStatus = 0
+			for range 3 {
+				resp, err := service.ControllerPublishVolume(t.Context(), req)
+				require.NoError(t, err)
+				require.Equal(t, "test-disk-serial", resp.GetPublishContext()["serial"])
+			}
+			require.Equal(t, 1, api.createCalls)
+		})
+	}
 }
 
 // Clusters sharing a project run driver instances with different

@@ -2,8 +2,8 @@ apiVersion: v2
 name: evroc-csi-driver
 description: A CSI driver for managing persistent block storage on evroc virtual machines
 type: application
-version: 0.5.1
-appVersion: "0.5.1"
+version: 0.6.0
+appVersion: "0.6.0"
 keywords:
   - storage
   - csi
