@@ -109,6 +109,7 @@ spec:
             - "--csi-address=$(ADDRESS)"
             - "--v=5"
             - "--timeout=60s"
+            - "--retry-interval-start=5s"
             - "--leader-election"
           env:
             - name: ADDRESS

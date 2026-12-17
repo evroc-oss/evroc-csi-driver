@@ -160,7 +160,8 @@ Save the private key output — it is only shown once. This is the `service_acco
 The service account needs permissions to manage disks and disk attachments to VMs:
 
 ```bash
-SA_PRINCIPAL="/iam/projects/<your-project-id>/serviceAccounts/csi-driver"
+export EVROC_PROJECT="$(evroc config current-project)"
+SA_PRINCIPAL="/iam/projects/${EVROC_PROJECT}/serviceAccounts/csi-driver"
 
 evroc iam rolebinding assign --principal "$SA_PRINCIPAL" --role /iam/roles/kubernetesCSIAgent
 ```
@@ -194,7 +195,7 @@ Install the CSI driver using Helm:
 
 ```bash
 helm install evroc-csi-driver \
-  https://github.com/evroc-oss/evroc-csi-driver/releases/download/v0.5.1/evroc-csi-driver-0.5.1.tgz \
+  https://github.com/evroc-oss/evroc-csi-driver/releases/download/v0.6.0/evroc-csi-driver-0.6.0.tgz \
   --namespace kube-system \
   --set evroc.existingConfigSecret=evroc-credentials
 ```
