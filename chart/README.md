@@ -70,9 +70,9 @@ rm config.yaml
 Install directly from a GitHub Release:
 
 ```bash
-# Replace v0.6.0 with the desired version
+# Replace v0.6.1 with the desired version
 helm install evroc-csi-driver \
-  https://github.com/evroc-oss/evroc-csi-driver/releases/download/v0.6.0/evroc-csi-driver-0.6.0.tgz \
+  https://github.com/evroc-oss/evroc-csi-driver/releases/download/v0.6.1/evroc-csi-driver-0.6.1.tgz \
   --namespace kube-system \
   --set evroc.existingConfigSecret="evroc-credentials"
 ```
@@ -83,7 +83,7 @@ All Helm charts are signed with Cosign for supply chain security. To verify:
 
 ```bash
 # Download chart and signature files
-VERSION=0.6.0
+VERSION=0.6.1
 wget https://github.com/evroc-oss/evroc-csi-driver/releases/download/v${VERSION}/evroc-csi-driver-${VERSION}.tgz
 wget https://github.com/evroc-oss/evroc-csi-driver/releases/download/v${VERSION}/evroc-csi-driver-${VERSION}.tgz.bundle
 
@@ -191,9 +191,9 @@ The following table lists other configurable parameters of the evroc CSI driver 
 | `controller.extraVolumes` | Additional controller pod volumes | `[]` |
 | `controller.extraVolumeMounts` | Additional controller driver mounts | `[]` |
 | `controller.image.repository` | Controller image repository | `ghcr.io/evroc-oss/evroc-csi-driver` |
-| `controller.image.tag` | Controller image tag | `v0.6.0` |
+| `controller.image.tag` | Controller image tag | `v0.6.1` |
 | `node.image.repository` | Node plugin image repository | `ghcr.io/evroc-oss/evroc-csi-driver` |
-| `node.image.tag` | Node plugin image tag | `v0.6.0` |
+| `node.image.tag` | Node plugin image tag | `v0.6.1` |
 | `storageClass.create` | Create default storage class | `true` |
 | `storageClass.name` | Storage class name | `evroc-standard` |
 | `storageClass.isDefault` | Set as default storage class | `false` |

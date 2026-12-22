@@ -19,6 +19,7 @@ import (
 	"github.com/evroc-oss/evroc-csi-driver/pkg/config"
 	"github.com/evroc-oss/evroc-csi-driver/pkg/controller"
 	"github.com/evroc-oss/evroc-csi-driver/pkg/metrics"
+	"github.com/evroc-oss/evroc-csi-driver/pkg/version"
 	evroc "github.com/evroc-oss/evroc-go-sdk"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/grpc/codes"
@@ -278,6 +279,33 @@ func patchAmount(body map[string]any) (int32, bool) {
 		return 0, false
 	}
 	return int32(amt), true
+}
+
+func TestAttachmentUserAgent(t *testing.T) {
+	api := &fakeAPI{disk: &fakeDisk{managedBy: testProject}}
+	handler := api.handler()
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if got := r.UserAgent(); got != "evroc-csi-driver/"+version.Version {
+			t.Errorf("%s unexpected User-Agent %q", r.Method, got)
+		}
+		if r.Header.Get("Authorization") != "Bearer "+testToken {
+			t.Error("missing SDK bearer authentication")
+		}
+		handler.ServeHTTP(w, r)
+	}))
+	defer srv.Close()
+	cfg := &config.Config{}
+	cfg.API.BaseURL = srv.URL
+	cfg.Auth.Token = testToken
+	cfg.Context.Project = testProject
+	cfg.Context.Region = testRegion
+	cfg.Context.Organization = "test-org"
+	cfg.CSI.Identifier = testProject
+	backend, err := NewSDKStorageBackend(t.Context(), cfg, slog.Default(), metrics.NewManager())
+	require.NoError(t, err)
+	defer backend.client.Close()
+	require.NoError(t, backend.EnsureAttachmentCreated(t.Context(), testDisk, testWorker))
+	require.Equal(t, 1, api.createCalls)
 }
 
 func newTestBackend(t *testing.T, api *fakeAPI) *SDKStorageBackend {

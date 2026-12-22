@@ -20,6 +20,7 @@ import (
 	"github.com/evroc-oss/evroc-csi-driver/pkg/config"
 	evrocpkg "github.com/evroc-oss/evroc-csi-driver/pkg/evroc"
 	"github.com/evroc-oss/evroc-csi-driver/pkg/metrics"
+	"github.com/evroc-oss/evroc-csi-driver/pkg/version"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
@@ -61,7 +62,7 @@ type SDKStorageBackend struct {
 
 // NewSDKStorageBackend creates a StorageBackend backed by the evroc-go-sdk.
 func NewSDKStorageBackend(ctx context.Context, cfg *config.Config, logger *slog.Logger, metricsManager *metrics.Manager) (*SDKStorageBackend, error) {
-	client, err := evroc.New(ctx, cfg.SDKConfig())
+	client, err := evroc.New(ctx, cfg.SDKConfig(), evroc.WithUserAgent("evroc-csi-driver/"+version.Version))
 	if err != nil {
 		return nil, fmt.Errorf("create evroc SDK client: %w", err)
 	}
@@ -343,6 +344,8 @@ func (s *SDKStorageBackend) EnsureAttachmentCreated(ctx context.Context, diskNam
 				return status.Errorf(codes.FailedPrecondition,
 					"attachment %s exists but does not target disk %s on VM %s", attName, diskName, vmName)
 			}
+			s.logger.Info("Verified existing attachment after create conflict",
+				"attachmentName", attName, "diskName", diskName, "vmName", vmName)
 			s.recordAPISuccess("CreateAttachment", startTime)
 			return nil
 		}

@@ -27,7 +27,7 @@ controller:
 
   image:
     repository: ghcr.io/evroc-oss/evroc-csi-driver
-    tag: v0.6.0
+    tag: v0.6.1
     pullPolicy: IfNotPresent
 
   # Resource limits and requests
@@ -68,7 +68,7 @@ controller:
 node:
   image:
     repository: ghcr.io/evroc-oss/evroc-csi-driver
-    tag: v0.6.0
+    tag: v0.6.1
     pullPolicy: IfNotPresent
 
   # Resource limits and requests for node daemonset
