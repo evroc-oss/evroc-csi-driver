@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.2] - 2026-12-22
+
+### Fixed
+
+- Make the release workflow safe to re-run. It publishes the GitHub release last, retries the Helm chart push to GHCR, and skips releases that already exist. v0.6.1 has no GitHub release or GHCR Helm chart because its release run failed; v0.6.2 ships the same driver.
+
 ## [0.6.1] - 2026-12-21
 
 ### Added
@@ -239,7 +245,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 [0.1.0]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.0
 
-[Unreleased]: https://github.com/evroc-oss/evroc-csi-driver/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/evroc-oss/evroc-csi-driver/compare/v0.6.2...HEAD
 [0.1.4]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.4
 [0.1.5]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.5
 [0.1.6]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.1.6
@@ -254,3 +260,4 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [0.5.1]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.5.1
 [0.6.0]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.6.0
 [0.6.1]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.6.1
+[0.6.2]: https://github.com/evroc-oss/evroc-csi-driver/releases/tag/v0.6.2
