@@ -261,21 +261,6 @@ jobs:
           # Write to file to handle multiline
           echo "$NOTES" > release_notes.txt
 
-      # GitHub CLI: Creates GitHub release with artifacts
-      # Replaced softprops/action-gh-release to comply with org policy
-      - name: Create GitHub Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VERSION=${{ steps.get_version.outputs.VERSION }}
-
-          # Create release with Helm chart and signatures
-          gh release create "$VERSION" \
-            --title "$VERSION" \
-            --notes-file release_notes.txt \
-            chart/evroc-csi-driver-*.tgz \
-            chart/evroc-csi-driver-*.tgz.bundle
-
       - name: Log in to GitHub Container Registry for Helm
         uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
         with:
@@ -283,9 +268,38 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # GHCR can briefly report a just-uploaded manifest as missing when
+      # tagging it, so retry. Pushing the same chart again is harmless.
       - name: Push Helm chart to GHCR OCI registry
         run: |
           VERSION=${{ steps.get_version.outputs.VERSION_NO_V }}
-          cd chart
-          helm push evroc-csi-driver-${VERSION}.tgz oci://ghcr.io/${{ github.repository_owner }}/charts
-          cd ..
+          for attempt in 1 2 3 4 5; do
+            if helm push chart/evroc-csi-driver-${VERSION}.tgz oci://ghcr.io/${{ github.repository_owner }}/charts; then
+              exit 0
+            fi
+            echo "helm push failed (attempt ${attempt}), retrying in $((attempt * 10))s"
+            sleep $((attempt * 10))
+          done
+          exit 1
+
+      # Releases are immutable once published, and their tag can never be
+      # used for another release. Publish last, so a failed run leaves no
+      # release behind and can be re-run. Skip if an earlier run published it.
+      # GitHub CLI replaced softprops/action-gh-release to comply with org policy.
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=${{ steps.get_version.outputs.VERSION }}
+
+          if gh release view "$VERSION" >/dev/null 2>&1; then
+            echo "Release $VERSION already exists, skipping"
+            exit 0
+          fi
+
+          # Create release with Helm chart and signatures
+          gh release create "$VERSION" \
+            --title "$VERSION" \
+            --notes-file release_notes.txt \
+            chart/evroc-csi-driver-*.tgz \
+            chart/evroc-csi-driver-*.tgz.bundle
